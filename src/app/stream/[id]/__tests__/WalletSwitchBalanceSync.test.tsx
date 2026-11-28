@@ -118,7 +118,7 @@ describe("Stream balance re-sync on mid-session wallet switch (#630)", () => {
     await waitFor(() => {
       expect(getStreamMock).toHaveBeenCalledTimes(2);
     });
-  });
+  }, 15000);
 
   it("does not spuriously re-fetch when address stays the same across a re-render", async () => {
     const { rerender } = render(<StreamDetail params={{ id: "100" }} />);

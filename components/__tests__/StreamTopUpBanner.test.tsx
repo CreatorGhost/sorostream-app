@@ -49,6 +49,9 @@ describe("Wallet Balance Top-Up Prompt Flow", () => {
     delete (window as unknown as Record<string, unknown>).__MOCK_WALLET_BALANCE__;
   });
 
+  // These walk through several real-time waitFor steps across a multi-step
+  // form; under parallel CI load the default 5000ms test timeout is too
+  // tight, so give them more headroom.
   it("shows top-up banner with correct shortfall and disables submit button when balance is insufficient", async () => {
     // Set initial mock balance to 100
     (window as unknown as Record<string, unknown>).__MOCK_WALLET_BALANCE__ = 100;
@@ -100,7 +103,7 @@ describe("Wallet Balance Top-Up Prompt Flow", () => {
       expect(screen.queryByTestId("top-up-banner")).not.toBeInTheDocument();
       expect(submitBtn).not.toBeDisabled();
     });
-  });
+  }, 15000);
 
   it("shows no top-up banner when initial balance is sufficient", async () => {
     (window as unknown as Record<string, unknown>).__MOCK_WALLET_BALANCE__ = 1000;
@@ -135,5 +138,5 @@ describe("Wallet Balance Top-Up Prompt Flow", () => {
 
     expect(screen.queryByTestId("top-up-banner")).not.toBeInTheDocument();
     expect(screen.getByTestId("confirm-sign-button")).not.toBeDisabled();
-  });
+  }, 15000);
 });

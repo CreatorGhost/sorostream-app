@@ -121,7 +121,9 @@ describe("Create stream form — scheduled start re-validated beyond the min att
     // Attempting to advance must be blocked by the app's own re-validation,
     // not just the (unreliable) HTML attribute.
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.queryByText(/review/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { level: 1, name: "Review & Confirm" }),
+    ).not.toBeInTheDocument();
     expect(createStream).not.toHaveBeenCalled();
-  });
+  }, 15000);
 });

@@ -133,20 +133,20 @@ export default function TransactionExportButton({
             className="absolute end-0 z-20 mt-1 w-32 rounded-lg border border-gray-700 bg-gray-800 py-1 shadow-lg"
           >
             {FORMATS.map((f) => (
-              <li key={f.value} role="option" aria-selected={format === f.value}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFormat(f.value);
-                    setOpen(false);
-                  }}
-                  className={`block w-full px-3 py-1.5 text-start text-sm hover:bg-gray-700 transition-colors ${
-                    format === f.value ? "text-green-400" : "text-gray-200"
-                  }`}
-                >
-                  {f.label}
-                  {format === f.value && <span className="float-right" aria-hidden="true">✓</span>}
-                </button>
+              <li
+                key={f.value}
+                role="option"
+                aria-selected={format === f.value}
+                onClick={() => {
+                  setFormat(f.value);
+                  setOpen(false);
+                }}
+                className={`block w-full px-3 py-1.5 text-start text-sm hover:bg-gray-700 transition-colors cursor-pointer ${
+                  format === f.value ? "text-green-400" : "text-gray-200"
+                }`}
+              >
+                {f.label}
+                {format === f.value && <span className="float-right" aria-hidden="true">✓</span>}
               </li>
             ))}
           </ul>

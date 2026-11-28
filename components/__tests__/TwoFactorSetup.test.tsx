@@ -42,11 +42,17 @@ vi.mock("@/src/lib/totp", () => ({
     "CCDD5566",
   ]),
   /**
-   * validateTOTP returns true for any 6-digit string EXCEPT "000000".
-   * The component itself uses "000000" as the "wrong code" sentinel in its
-   * setTimeout handler, which matches the real component logic exactly.
+   * validateTOTP checks format only (any 6-digit string).
    */
   validateTOTP: vi.fn((_secret: string, token: string) => /^\d{6}$/.test(token)),
+  /**
+   * verifyTOTP returns true for any 6-digit string EXCEPT "000000".
+   * The component itself uses "000000" as the "wrong code" sentinel in its
+   * tests, which matches the real component logic exactly.
+   */
+  verifyTOTP: vi.fn((_secret: string, token: string) =>
+    Promise.resolve(/^\d{6}$/.test(token) && token !== "000000"),
+  ),
   hashSecret: vi.fn(() => Promise.resolve("mockhash")),
   isValidRecoveryCode: vi.fn(() => true),
   formatRecoveryCode: vi.fn((code: string) =>

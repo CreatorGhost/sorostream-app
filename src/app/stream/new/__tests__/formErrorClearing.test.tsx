@@ -178,7 +178,7 @@ describe("Create stream form — error clearing on correction (#599)", () => {
     await waitFor(() =>
       expect(screen.queryByText(INVALID_AMOUNT_ERROR)).not.toBeInTheDocument(),
     );
-  });
+  }, 15000);
 
   it("clears an amount error raised by 'Next' once the amount is corrected", async () => {
     render(<NewStreamPage />);

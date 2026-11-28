@@ -211,12 +211,12 @@ async function generateHOTP(
 
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
-    keyBytes,
+    keyBytes as BufferSource,
     { name: "HMAC", hash: hmacHashName(algorithm) },
     false,
     ["sign"]
   );
-  const signature = await crypto.subtle.sign("HMAC", cryptoKey, counterBytes);
+  const signature = await crypto.subtle.sign("HMAC", cryptoKey, counterBytes as BufferSource);
   const hmac = new Uint8Array(signature);
 
   const offset = hmac[hmac.length - 1] & 0x0f;

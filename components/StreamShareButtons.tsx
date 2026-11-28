@@ -94,7 +94,11 @@ export default function StreamShareButtons({
         // share sheet — we only show a toast on explicit success.
       } catch (err) {
         // AbortError means the user dismissed the share sheet — that's fine.
-        if (err instanceof Error && err.name !== "AbortError") {
+        // navigator.share rejects with a DOMException, which doesn't
+        // reliably extend Error across environments, so check `.name`
+        // directly rather than gating on `instanceof Error`.
+        const name = err && typeof err === "object" ? (err as { name?: unknown }).name : undefined;
+        if (name !== "AbortError") {
           addToast("Share failed. Try the copy button instead.", "error");
         }
       }

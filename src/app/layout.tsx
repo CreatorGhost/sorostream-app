@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { ToastProvider } from "@/src/lib/toast";
 import { NetworkProvider } from "@/src/lib/network";
@@ -98,7 +99,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                                 <RpcUnreachableBanner />
                                 <RateLimitBanner />
                                 <ContractVersionBanner />
-                                <PageViewTracker />
+                                <Suspense fallback={null}>
+                                  <PageViewTracker />
+                                </Suspense>
                                 <WebVitalsReporter />
                                 <PwaInit />
                                 <InstallPrompt />
