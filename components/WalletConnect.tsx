@@ -17,6 +17,7 @@ import { trackEvent } from "@/src/lib/analytics";
 import { useWallet } from "@/src/context/WalletContext";
 import FreighterInstallPrompt from "@/components/FreighterInstallPrompt";
 import { isFreighterInstalled } from "@/src/lib/freighter";
+import { restoreServerKeypairAdapter } from "@/src/lib/serverKeypairReconnect";
 
 interface WalletConnectProps {
   onConnect?: (publicKey: string, walletType: WalletType) => void;
