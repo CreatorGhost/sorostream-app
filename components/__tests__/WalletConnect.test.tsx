@@ -1,6 +1,14 @@
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import WalletConnect from '../WalletConnect';
 
+const { mockIsFreighterInstalled } = vi.hoisted(() => ({
+  mockIsFreighterInstalled: vi.fn(),
+}));
+
+vi.mock('@/src/lib/freighter', () => ({
+  isFreighterInstalled: mockIsFreighterInstalled,
+}));
+
 // ---------------------------------------------------------------------------
 // Module mocks
 // ---------------------------------------------------------------------------
@@ -93,6 +101,11 @@ describe('WalletConnect', () => {
     window.localStorage.clear();
     // Reset to "no wallet connected" state by default
     mockContextAddress = null;
+    mockIsFreighterInstalled.mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('renders connect button when not connected', () => {
@@ -189,20 +202,46 @@ describe('WalletConnect', () => {
     }, { timeout: 2000 });
   });
 
-  it('restores server keypair wallet from localStorage on mount', async () => {
+  it('does not restore server keypair wallet from localStorage on mount and removes legacy secret', async () => {
     const validSecret = 'SAQNO2S56BLRFHBBXE7PZ35IVYWMBU3HWZ2UUBU7M7EQNVGLKTWTVGRG';
-    const expectedPublicKey = 'GCZEAELPDHRCOS7XZAFAQ7TMURYCMDH5GB6MLCO4KDYK3AS3HFEIY2EZ';
     window.localStorage.setItem('sorostream_wallet_connected', 'true');
     window.localStorage.setItem('sorostream_wallet_type', 'server-keypair');
     window.localStorage.setItem('sorostream_wallet_secret', validSecret);
 
-    mockConnect.mockResolvedValueOnce(expectedPublicKey);
     const onConnect = vi.fn();
 
     render(<WalletConnect onConnect={onConnect} />);
 
     await waitFor(() => {
-      expect(onConnect).toHaveBeenCalledWith(expectedPublicKey, 'server-keypair');
+      expect(window.localStorage.getItem('sorostream_wallet_secret')).toBeNull();
     }, { timeout: 2000 });
+    expect(onConnect).not.toHaveBeenCalled();
+  });
+
+  it('stops Freighter presence polling once a wallet is connected', async () => {
+    vi.useFakeTimers();
+    mockIsFreighterInstalled.mockResolvedValue(false);
+
+    const { rerender } = render(<WalletConnect />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(mockIsFreighterInstalled).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(mockIsFreighterInstalled).toHaveBeenCalledTimes(2);
+
+    mockContextAddress = 'GB7TJKR6KZ3L3LYPZNAZQJR4HGLJ4E7MSTFJZXQZ2RL4QJKZKSX6JQJ5';
+    await act(async () => {
+      rerender(<WalletConnect />);
+    });
+
+    const callsAfterConnect = mockIsFreighterInstalled.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000);
+    });
+    expect(mockIsFreighterInstalled).toHaveBeenCalledTimes(callsAfterConnect);
   });
 });
