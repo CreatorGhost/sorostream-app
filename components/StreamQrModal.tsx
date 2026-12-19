@@ -8,21 +8,18 @@ import QRCode from "qrcode";
 /**
  * The URI encoded in the recipient QR code.
  *
- * A Stellar account (G…) becomes a SEP-7 pay request that names the network
- * through `network_passphrase`. Without it, wallets assume the public
- * network, so a testnet user's QR would point at mainnet. Anything else
- * (e.g. a federation address) is encoded as-is.
+ * Stellar accounts (G…) and federation addresses (containing `*`) become a
+ * SEP-7 pay request that names the network through `network_passphrase`.
+ * Without it, wallets assume the public network, so a testnet user's QR
+ * would point at mainnet. Anything else is encoded as-is.
  */
 export function buildRecipientQrUri(recipient: string, network: Network): string {
-  if (!recipient.startsWith("G")) return recipient;
-  const entries: [string, string][] = [
-    ["destination", recipient],
-    ["network_passphrase", NETWORK_CONFIG[network].networkPassphrase],
-  ];
-  const query = entries
-    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
-    .join("&");
-  return `web+stellar:pay?${query}`;
+  if (!recipient.startsWith("G") && !recipient.includes("*")) return recipient;
+  const params = new URLSearchParams({
+    destination: recipient,
+    network_passphrase: NETWORK_CONFIG[network].networkPassphrase,
+  });
+  return `web+stellar:pay?${params.toString().replace(/\+/g, "%20")}`;
 }
 
 interface StreamQrModalProps {
@@ -56,8 +53,10 @@ export default function StreamQrModal({
 
   function handleDownload() {
     if (!canvasRef.current) return;
+    const safeRecipient =
+      recipient.slice(0, 8).replace(/[^a-zA-Z0-9._-]/g, "_") || "address";
     const link = document.createElement("a");
-    link.download = `recipient-qr-${recipient.slice(0, 8)}.png`;
+    link.download = `recipient-qr-${safeRecipient}.png`;
     link.href = canvasRef.current.toDataURL("image/png");
     link.click();
   }
