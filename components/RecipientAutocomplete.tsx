@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { getContacts, type AddressBookContact } from "@/src/lib/addressBook";
 import { resolveFederationName } from "@/src/lib/federation";
 
