@@ -13,6 +13,7 @@ import {
   ReferenceDot,
 } from "recharts";
 import { useWallet } from "@/src/context/WalletContext";
+import { NETWORK_CONFIG, useNetwork } from "@/src/lib/network";
 import {
   getSnapshots,
   saveSnapshot,
@@ -84,6 +85,7 @@ const ASSET_COLORS: Record<string, string> = {
 
 export default function PortfolioChart() {
   const { address, balanceRefreshTrigger } = useWallet();
+  const { network } = useNetwork();
   const [range, setRange] = useState<TimeRange>("30D");
   const [snapshots, setSnapshots] = useState<BalanceSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -123,13 +125,7 @@ export default function PortfolioChart() {
       if (!save) return;
 
       try {
-        const network = process.env.NEXT_PUBLIC_STELLAR_NETWORK || "testnet";
-        const horizonUrl =
-          network === "public" || network === "mainnet"
-            ? "https://horizon.stellar.org"
-            : network === "futurenet"
-              ? "https://horizon-futurenet.stellar.org"
-              : "https://horizon-testnet.stellar.org";
+        const horizonUrl = NETWORK_CONFIG[network].horizonUrl;
 
         const response = await fetch(
           `${horizonUrl}/accounts/${walletAddress}`
@@ -173,7 +169,7 @@ export default function PortfolioChart() {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [address, loadSnapshots]);
+  }, [address, loadSnapshots, network]);
 
   const filteredPoints = useMemo(() => {
     const rangeMs = RANGE_MS[range];
@@ -213,6 +209,20 @@ export default function PortfolioChart() {
       result[asset] = computeSummary(filteredPoints, asset);
     }
     return result;
+  }, [assets, filteredPoints]);
+
+  // Pick the asset with the highest end balance for the ReferenceDot so the
+  // marker highlights the most relevant holding rather than an arbitrary
+  // Set-iteration order (#1061).
+  const primaryAsset = useMemo(() => {
+    if (assets.length === 0) return null;
+    const lastPoint = filteredPoints[filteredPoints.length - 1];
+    if (!lastPoint) return assets[0];
+    return assets.reduce((best, asset) => {
+      const bestVal = typeof lastPoint[best] === "number" ? (lastPoint[best] as number) : -Infinity;
+      const assetVal = typeof lastPoint[asset] === "number" ? (lastPoint[asset] as number) : -Infinity;
+      return assetVal > bestVal ? asset : best;
+    }, assets[0]);
   }, [assets, filteredPoints]);
 
   if (!address) {
@@ -357,16 +367,16 @@ export default function PortfolioChart() {
                 name={asset}
               />
             ))}
-            {filteredPoints.length > 0 && assets.length > 0 && (
+            {filteredPoints.length > 0 && primaryAsset !== null && (
               <ReferenceDot
                 x={filteredPoints[filteredPoints.length - 1].time}
                 y={
                   filteredPoints[filteredPoints.length - 1][
-                    assets[0]
+                    primaryAsset
                   ] as number
                 }
                 r={6}
-                fill={ASSET_COLORS[assets[0]] ?? "#22C55E"}
+                fill={ASSET_COLORS[primaryAsset] ?? "#22C55E"}
                 stroke="#F9FAFB"
                 strokeWidth={2}
               />

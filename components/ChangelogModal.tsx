@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useFocusTrap } from "@/src/lib/useFocusTrap";
 
 interface ChangelogEntry {
@@ -16,13 +16,52 @@ interface Changelog {
 /**
  * Seen-state is tracked per release, not per entry: this key holds the
  * changelog `version` the user has seen. Opening the modal marks that whole
- * version seen as soon as the changelog loads. How far the user scrolled
- * and how quickly they close it don't matter: opening "What's New" counts
- * as acknowledging the release, so the unread dot clears and the modal is
- * not pushed again until a new version ships. Covered by
- * ChangelogModal.seenState.test.tsx.
+ * version seen only when the user acknowledges or closes the loaded modal.
+ * Closing before the changelog loads leaves the release unread.
  */
 const STORAGE_KEY = "sorostream-changelog-seen";
+
+let cachedChangelog: Changelog | null = null;
+let inFlightChangelog: Promise<Changelog | null> | null = null;
+let cachedFetchFn: typeof globalThis.fetch | undefined;
+
+/**
+ * Fetch `/CHANGELOG.json` once and share the resolved payload (and any
+ * in-flight request) between `useChangelogUnread` and `ChangelogModal`.
+ * Resets automatically when `globalThis.fetch` changes (e.g. between tests).
+ */
+async function getChangelog(): Promise<Changelog | null> {
+  const currentFetch = globalThis.fetch;
+  if (currentFetch !== cachedFetchFn) {
+    cachedChangelog = null;
+    inFlightChangelog = null;
+    cachedFetchFn = currentFetch;
+  }
+
+  if (cachedChangelog) return cachedChangelog;
+  if (inFlightChangelog) return inFlightChangelog;
+
+  const promise = (async () => {
+    try {
+      const res = await fetch("/CHANGELOG.json");
+      if (!res.ok) return null;
+      const data: Changelog = await res.json();
+      if (cachedFetchFn === currentFetch) {
+        cachedChangelog = data;
+      }
+      return data;
+    } catch {
+      return null;
+    } finally {
+      if (inFlightChangelog === promise) {
+        inFlightChangelog = null;
+      }
+    }
+  })();
+
+  inFlightChangelog = promise;
+  return promise;
+}
 
 /**
  * Check whether the latest changelog version has been seen by the user.
@@ -34,15 +73,10 @@ export function useChangelogUnread(): boolean {
 
   useEffect(() => {
     async function check() {
-      try {
-        const res = await fetch("/CHANGELOG.json");
-        if (!res.ok) return;
-        const data: Changelog = await res.json();
-        const seen = localStorage.getItem(STORAGE_KEY);
-        setUnread(seen !== data.version);
-      } catch {
-        // ignore
-      }
+      const data = await getChangelog();
+      if (!data) return;
+      const seen = localStorage.getItem(STORAGE_KEY);
+      setUnread(seen !== data.version);
     }
     void check();
   }, []);
@@ -59,8 +93,6 @@ export default function ChangelogModal({ open, onClose }: Props) {
   const [changelog, setChangelog] = useState<Changelog | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  useFocusTrap(dialogRef, open, onClose);
-
   useEffect(() => {
     if (!open) return;
     async function load() {
@@ -69,7 +101,6 @@ export default function ChangelogModal({ open, onClose }: Props) {
         if (!res.ok) return;
         const data: Changelog = await res.json();
         setChangelog(data);
-        localStorage.setItem(STORAGE_KEY, data.version);
       } catch {
         // ignore
       }
@@ -77,14 +108,23 @@ export default function ChangelogModal({ open, onClose }: Props) {
     void load();
   }, [open]);
 
+  const acknowledgeAndClose = useCallback(() => {
+    if (changelog) {
+      localStorage.setItem(STORAGE_KEY, changelog.version);
+    }
+    onClose();
+  }, [changelog, onClose]);
+
+  useFocusTrap(dialogRef, open, acknowledgeAndClose);
+
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") acknowledgeAndClose();
     };
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
+  }, [open, acknowledgeAndClose]);
 
   // Stay mounted in the DOM at all times and toggle visibility via
   // `display: none` (Tailwind's `hidden` class) instead of conditionally
@@ -103,7 +143,7 @@ export default function ChangelogModal({ open, onClose }: Props) {
     >
       <div
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        onClick={onClose}
+        onClick={acknowledgeAndClose}
         aria-hidden="true"
       />
       <div className="relative bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-2xl w-full max-w-md p-6 flex flex-col gap-5">
@@ -115,7 +155,7 @@ export default function ChangelogModal({ open, onClose }: Props) {
             )}
           </div>
           <button
-            onClick={onClose}
+            onClick={acknowledgeAndClose}
             className="text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 p-1"
             aria-label="Close changelog"
           >
@@ -153,7 +193,7 @@ export default function ChangelogModal({ open, onClose }: Props) {
         )}
 
         <button
-          onClick={onClose}
+          onClick={acknowledgeAndClose}
           className="mt-1 w-full bg-green-600 text-white py-2 rounded-lg text-sm font-medium hover:bg-green-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 dark:focus-visible:ring-offset-gray-900"
         >
           Got it
