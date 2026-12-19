@@ -16,6 +16,8 @@ interface StreamCompletedBannerProps {
   claiming?: boolean;
   /** If true, shows the post-claim completion animation instead of the CTA. */
   claimed?: boolean;
+  /** Optional error message to display if a claim attempt fails. */
+  error?: string | null;
 }
 
 const COMPLETED_NOTIFIED_KEY_PREFIX = "sorostream_notified_completed_";
@@ -54,6 +56,7 @@ export default function StreamCompletedBanner({
   onClaim,
   claiming = false,
   claimed = false,
+  error = null,
 }: StreamCompletedBannerProps) {
   const [showAnim, setShowAnim] = useState(false);
   const notifiedRef = useRef<string | null>(null);
@@ -154,6 +157,17 @@ export default function StreamCompletedBanner({
           {finalAmount} {token}
         </span>
       </div>
+
+      {/* Claim error */}
+      {error && (
+        <p
+          role="alert"
+          data-testid="claim-error-message"
+          className="rounded-lg bg-red-950/60 border border-red-700/70 px-3 py-2 text-sm text-red-300"
+        >
+          {error}
+        </p>
+      )}
 
       {/* CTA */}
       <button
