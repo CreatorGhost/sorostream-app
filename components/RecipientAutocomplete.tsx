@@ -123,23 +123,23 @@ export default function RecipientAutocomplete({
     };
   }, [value, onChange]);
 
-  const [contactFilter, setContactFilter] = useState("");
+  // Once a federation lookup finishes (resolved or failed), close the dropdown
+  // if the input is no longer focused so the status panel is visible (#1058).
   useEffect(() => {
-    const timer = setTimeout(() => setContactFilter(value), 150);
-    return () => clearTimeout(timer);
-  }, [value]);
+    if (
+      federationResolution.status === "resolved" ||
+      federationResolution.status === "failed"
+    ) {
+      if (document.activeElement !== inputRef.current) {
+        setOpen(false);
+      }
+    }
+  }, [federationResolution.status]);
 
-  const normalizedFilter = contactFilter.trim().toLowerCase();
-  const filtered = useMemo(
-    () =>
-      !normalizedFilter
-        ? contacts
-        : contacts.filter(
-            (contact) =>
-              contact.name.toLowerCase().includes(normalizedFilter) ||
-              contact.address.toLowerCase().includes(normalizedFilter),
-          ),
-    [contacts, normalizedFilter],
+  const filtered = contacts.filter(
+    (c) =>
+      c.name.toLowerCase().includes(value.toLowerCase()) ||
+      c.address.toLowerCase().includes(value.toLowerCase()),
   );
   const showDropdown = open && filtered.length > 0;
   const selectedContact = contacts.find((c) => c.address === value);
@@ -230,7 +230,13 @@ export default function RecipientAutocomplete({
           }}
           onFocus={() => setOpen(true)}
           onBlur={() => {
-            setTimeout(() => setOpen(false), 200);
+            // Don't close the dropdown while a federation lookup is still
+            // resolving — the user needs to see the eventual result (#1058).
+            setTimeout(() => {
+              if (federationResolution.status !== "resolving") {
+                setOpen(false);
+              }
+            }, 200);
             onBlur();
           }}
           onKeyDown={handleKeyDown}
