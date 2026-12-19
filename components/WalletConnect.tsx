@@ -74,6 +74,11 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
   const freighterCheckRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
+    // A connected wallet (Freighter, Ledger, or server keypair) does not need
+    // the install detector to keep polling. Restart the poll after disconnect
+    // so the install prompt can still appear for a fresh session (#1054).
+    if (contextAddress) return;
+
     let cancelled = false;
 
     async function check() {
@@ -100,7 +105,7 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
         freighterCheckRef.current = null;
       }
     };
-  }, []);
+  }, [contextAddress]);
 
   useEffect(() => {
     if (!dropdownOpen) return;
@@ -170,17 +175,9 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
           // reconnects manually via "Connect via USB".
           return;
         } else if (storedType === "server-keypair") {
-          const restored = await restoreServerKeypairAdapter();
-          if (!restored) {
-            handleDisconnect();
-            return;
-          }
-          setSecretInput(restored.secret);
-          setWalletType(storedType);
-          setAdapter(restored.adapter);
-          // Sync to context so the watcher takes over from here
-          await contextConnect();
-          onConnect?.(restored.publicKey, storedType);
+          // Server-keypair secrets are never persisted in localStorage; scrub any
+          // legacy stored secret and require manual re-entry on reload.
+          localStorage.removeItem("sorostream_wallet_secret");
           return;
         } else {
           return;
@@ -212,7 +209,7 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleConnect() {
+  async function handleConnect(): Promise<boolean> {
     setLoading(true);
     setError(null);
     try {
@@ -230,7 +227,7 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
             ? t("error_ledger")
             : t("error_server_keypair")
         );
-        return;
+        return false;
       }
 
       setAdapter(selected);
@@ -248,17 +245,18 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
       if (key) {
         localStorage.setItem("sorostream_wallet_connected", "true");
         localStorage.setItem("sorostream_wallet_type", walletType);
-        if (walletType === "server-keypair") {
-          localStorage.setItem("sorostream_wallet_secret", secretInput);
-        } else {
-          localStorage.removeItem("sorostream_wallet_secret");
-        }
+        // Never persist server-keypair secrets in localStorage; also scrub any legacy key.
+        localStorage.removeItem("sorostream_wallet_secret");
         onConnect?.(key, walletType);
         trackEvent({ type: "wallet_connect", success: true });
+        setDropdownOpen(false);
+        return true;
       }
+      return false;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Connection failed");
       trackEvent({ type: "wallet_connect", success: false });
+      return false;
     } finally {
       setLoading(false);
     }
@@ -303,12 +301,22 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
         </button>
         {dropdownOpen && (
           <div className="absolute end-0 top-full mt-2 w-72 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4 z-50 shadow-xl">
-            <div className="space-y-2">
+            <form
+              className="space-y-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleConnect();
+              }}
+            >
               <div className="flex gap-2">
                 {WALLET_TYPES.map((w) => (
                   <button
                     key={w}
-                    onClick={() => setWalletType(w)}
+                    onClick={() => {
+                      setWalletType(w);
+                      setError(null);
+                      setSecretInput("");
+                    }}
                     aria-pressed={walletType === w}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 dark:focus-visible:ring-offset-gray-900 ${
                       walletType === w
@@ -332,7 +340,7 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
               )}
               {ledgerUnsupportedHint}
               <button
-                onClick={async () => { await handleConnect(); setDropdownOpen(false); }}
+                type="submit"
                 disabled={loading || (walletType === "ledger" && !usbSupported)}
                 className="w-full rounded-lg bg-sky-600 dark:bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700 dark:hover:bg-sky-800 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                 aria-label={walletType === "ledger" ? "Connect Ledger wallet via USB" : `Connect ${WALLET_LABELS[walletType]} wallet`}
@@ -342,7 +350,7 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
               {error && (
                 <p className="text-xs text-red-400" role="alert">{error}</p>
               )}
-            </div>
+            </form>
           </div>
         )}
       </div>
@@ -441,7 +449,11 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
         {WALLET_TYPES.map((w) => (
           <button
             key={w}
-            onClick={() => setWalletType(w)}
+            onClick={() => {
+              setWalletType(w);
+              setError(null);
+              setSecretInput("");
+            }}
             aria-pressed={walletType === w}
             className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${
               walletType === w
@@ -468,7 +480,8 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
       {ledgerUnsupportedHint}
 
       <button
-        onClick={handleConnect}
+        type="button"
+        onClick={() => void handleConnect()}
         disabled={loading || (walletType === "ledger" && !usbSupported)}
         className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
         aria-label={walletType === "ledger" ? "Connect Ledger wallet via USB" : `Connect ${WALLET_LABELS[walletType]} wallet`}
