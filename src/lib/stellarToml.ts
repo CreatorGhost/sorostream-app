@@ -121,9 +121,10 @@ export function parseTomlAccounts(toml: string): TomlAccount[] {
 
     if (!inAccounts) continue;
 
-    const match = line.match(/^([A-Za-z0-9_]+)\s*=\s*"([^"]*)"/);
+    const match = line.match(/^([A-Za-z0-9_]+)\s*=\s*"((?:[^"\\]|\\.)*)"/);
     if (!match) continue;
-    const [, key, value] = match;
+    const [, key, rawValue] = match;
+    const value = unescapeTomlString(rawValue);
     if (key === "address" && !current) {
       current = { address: value };
     } else if (key === "alias" && current) {
