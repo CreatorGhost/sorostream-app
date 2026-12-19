@@ -15,8 +15,12 @@
  * sessionStorage using the same convention as federation.ts.
  */
 
+import { fetchWithTimeout } from "./fetchWithTimeout";
+import { createSessionLookupCache } from "./sessionCache";
+
 const SESSION_PREFIX = "sorostream-toml-";
 const LOOKUP_TIMEOUT_MS = 3_000;
+const cache = createSessionLookupCache(SESSION_PREFIX);
 
 /**
  * Domains probed by default for a matching [[ACCOUNTS]] entry.
@@ -82,39 +86,6 @@ interface TomlAccount {
   alias: string | null;
 }
 
-async function fetchWithTimeout(url: string, ms: number): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  try {
-    return await fetch(url, { signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function unescapeTomlString(raw: string): string {
-  return raw.replace(/\\(.)/g, (_, ch: string) => {
-    switch (ch) {
-      case '"':
-        return '"';
-      case "\\":
-        return "\\";
-      case "n":
-        return "\n";
-      case "r":
-        return "\r";
-      case "t":
-        return "\t";
-      case "b":
-        return "\b";
-      case "f":
-        return "\f";
-      default:
-        return `\\${ch}`;
-    }
-  });
-}
-
 /**
  * Parse the [[ACCOUNTS]] sections of a stellar.toml document.
  * Only supports plain `key = "value"` pairs inside each block, which covers
@@ -168,26 +139,6 @@ export function parseTomlAccounts(toml: string): TomlAccount[] {
   return accounts;
 }
 
-function readCache(address: string): string | null | undefined {
-  if (typeof sessionStorage === "undefined") return undefined;
-  try {
-    const raw = sessionStorage.getItem(SESSION_PREFIX + address);
-    if (raw === null) return undefined;
-    return raw === "" ? null : raw;
-  } catch {
-    return undefined;
-  }
-}
-
-function writeCache(address: string, result: string | null): void {
-  if (typeof sessionStorage === "undefined") return;
-  try {
-    sessionStorage.setItem(SESSION_PREFIX + address, result ?? "");
-  } catch {
-    // Ignore quota errors.
-  }
-}
-
 /**
  * Drop any cached [[ACCOUNTS]] display name for `address` (issue #725).
  *
@@ -199,12 +150,7 @@ function writeCache(address: string, result: string | null): void {
  * are unaffected — their cached alias is simply left alone.
  */
 export function invalidateTomlDisplayName(address: string): void {
-  if (typeof sessionStorage === "undefined") return;
-  try {
-    sessionStorage.removeItem(SESSION_PREFIX + address);
-  } catch {
-    // Ignore storage errors.
-  }
+  cache.remove(address);
 }
 
 /**
@@ -217,7 +163,7 @@ export async function resolveTomlDisplayName(
 ): Promise<string | null> {
   if (!address || !address.startsWith("G")) return null;
 
-  const cached = readCache(address);
+  const cached = cache.read(address);
   if (cached !== undefined) return cached;
 
   try {
@@ -242,10 +188,10 @@ export async function resolveTomlDisplayName(
         )
         .map((r) => r.value)[0] ?? null;
 
-    writeCache(address, found);
+    cache.write(address, found);
     return found;
   } catch {
-    writeCache(address, null);
+    cache.write(address, null);
     return null;
   }
 }
