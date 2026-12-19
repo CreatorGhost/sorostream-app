@@ -19,7 +19,6 @@ import {
   isSessionExpiredError,
   FRIENDLY_SESSION_EXPIRED_MESSAGE,
 } from "@/src/lib/freighter";
-import { ServerKeypairAdapter } from "@/src/lib/wallets";
 
 /** Why automatic reconnect could not restore the previously stored wallet. */
 export type AutoReconnectFailureReason =
