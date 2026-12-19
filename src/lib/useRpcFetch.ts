@@ -7,7 +7,7 @@
  * The message updates every second as the countdown progresses.
  * On successful retry the toast is dismissed and a brief success notice shown.
  */
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { rpcFetch, type RpcClientOptions } from "./rpcClient";
 import { useToast } from "./toast";
 
@@ -44,6 +44,7 @@ export function useRpcFetch() {
     <T>(fn: () => Promise<T>): Promise<T> => {
       const state = getToastState(toast);
       const caller = Symbol("rpc-caller");
+      const signal = abortControllerRef.current?.signal;
       const update = () => {
         if (state.countdowns.size === 0) {
           if (state.activeToastId !== null) removeToast(state.activeToastId);
@@ -61,6 +62,7 @@ export function useRpcFetch() {
         if (state.countdowns.delete(caller)) update();
       };
       const opts: RpcClientOptions = {
+        signal,
         onRateLimit(secondsLeft) {
           state.countdowns.set(caller, secondsLeft);
           update();
