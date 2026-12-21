@@ -26,6 +26,21 @@ describe("Share URL Generation Utility", () => {
       const url = getStreamDetailUrl(standardId, "https://sorostream.app/");
       expect(url).toBe("https://sorostream.app/stream/123");
     });
+
+    it("should collapse several trailing slashes in origin to one separator (#1117)", () => {
+      const url = getStreamDetailUrl(standardId, "https://app.example.com///");
+      expect(url).toBe("https://app.example.com/stream/123");
+      expect(url).not.toContain("//stream");
+    });
+
+    it("should keep one separator for share and copy links built from an origin with several trailing slashes (#1117)", () => {
+      const origin = "https://app.example.com///";
+      const expectedUrl = "https://app.example.com/stream/123";
+      expect(generateCopyLinkUrl(standardId, origin)).toBe(expectedUrl);
+      expect(generateLinkedInShareUrl(standardId, origin)).toBe(
+        `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(expectedUrl)}`
+      );
+    });
   });
 
   describe("generateTwitterShareUrl", () => {
